@@ -10,7 +10,7 @@
 An Android app for the adjustable Bluetooth lithium battery chargers from AliExpress that normally only work
 with the "CAN-Control" WeChat mini program, like the **Increase TR72-3500** (20-100 V, 1-40 A, 3500 W).
 
-The sellers say there is no standalone app for them. Now there is: no WeChat, no account, just Bluetooth.
+The listing I bought mine from says there is no standalone app. Now there is: no WeChat, no account, just Bluetooth.
 
 ## Features
 - **Live readings**: voltage, current, power, energy, charge, time, temperature and faults
