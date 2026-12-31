@@ -1,5 +1,5 @@
 'use strict';
-var VER = '1.5';
+var VER = '1.6';
 var $ = function (id) { return document.getElementById(id); }, C = Proto.cmd;
 var store = { get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 var S = { conn: 'off', addr: '', name: '', hello: null, logged: false, tele: {}, set: {}, devs: {}, wanted: false, tries: 0, last: 0, pend: null, quiet: 0, wait: 0, asked: false, ps: null, busy: '' }, tab = 0;
@@ -194,12 +194,24 @@ var PRE = [1, 2, 3, 4].map(function (k) {
   e.onclick = function () { editPreset(k); };
   return o;
 });
-// Tabs
+// Tabs. The bar follows the page that is mostly in view; goal is set while a tap on the bar is still scrolling there.
+var goal = null, goalT;
+function reach() { goal = null; clearTimeout(goalT); }
+function setTab(i) { if (i === tab) return; tab = i; drawBar(); buzz('tick'); }
 function go(i) {
-  if (i === tab) return window.scrollTo({ top: 0, behavior: 'smooth' });
-  $('p' + tab).hidden = true; tab = i; var p = $('p' + i); p.hidden = false; p.classList.remove('in', 'first'); void p.offsetWidth; p.classList.add('in'); window.scrollTo(0, 0); drawBar(); buzz('tick');
+  if (i === tab) return $('p' + i).scrollTo({ top: 0, behavior: 'smooth' });
+  setTab(i); reach(); goal = i; goalT = setTimeout(function () { reach(); follow(); }, 900);
+  $('live').scrollTo({ left: i * $('live').clientWidth, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 }
-function drawBar() { [].forEach.call($('bar').children, function (b, i) { b.className = i === tab ? 'on' : ''; b.setAttribute('aria-current', i === tab ? 'page' : 'false'); }); }
+function follow() {
+  var w = $('live').clientWidth; if (!w) return; var x = $('live').scrollLeft / w;
+  if (goal !== null) { if (Math.abs(x - goal) < 0.02) reach(); return; }
+  setTab(Math.max(0, Math.min(2, Math.round(x))));
+}
+$('live').addEventListener('scroll', follow, { passive: true });
+$('live').addEventListener('touchstart', reach, { passive: true });
+window.addEventListener('resize', function () { $('live').scrollLeft = tab * $('live').clientWidth; });
+function drawBar() { $('live').dataset.tab = tab; [0, 1, 2].forEach(function (i) { $('p' + i).inert = i !== tab; }); [].forEach.call($('bar').children, function (b, i) { b.className = i === tab ? 'on' : ''; b.setAttribute('aria-current', i === tab ? 'page' : 'false'); }); }
 [].forEach.call($('bar').children, function (b, i) { b.setAttribute('aria-label', b.textContent); b.onclick = function () { go(i); }; });
 // Appearance
 function sw(e, on) { e.setAttribute('aria-checked', on ? 'true' : 'false'); }
@@ -216,7 +228,7 @@ Theme.ACC.forEach(function (a, i) { var b = el('button'); b.setAttribute('aria-l
 // Third entry: when to show the row. Some modules do not report mains current, so mains power would always read 0.
 var metered = function (t) { return t.inW > 0; };
 var VALS = [
-  ['Power', function (t) { return modOff() ? '–' : n(t.outW, 0) + ' W'; }],
+  ['Power', function (t) { return modOff() && t.outA > 0 ? '–' : n(t.outW, 0) + ' W'; }],
   ['Mains', function (t) { return n(t.inV, 0) + ' V'; }],
   ['Energy', function (t) { return n(t.wh, 1) + ' Wh'; }],
   ['Charge', function (t) { return n(t.ah) + ' Ah'; }],
@@ -239,19 +251,20 @@ function d1(x) { return n(x, near(x * 10, Math.round(x * 10)) ? 1 : 2); }
 function draw() {
   var on = S.conn !== 'off', t = S.tele, s = S.set, stale = S.conn === 'on' && Date.now() - S.last > 8000;
   if ($('live').hidden === on || $('find').hidden !== on) { // switching between the search screen and the charger
-    if (!on) { $('p' + tab).hidden = true; tab = 0; $('p0').hidden = false; drawBar(); }
     $('find').hidden = on; $('live').hidden = !on;
+    if (on) { reach(); tab = 0; drawBar(); $('live').scrollLeft = 0; [0, 1, 2].forEach(function (i) { $('p' + i).scrollTop = 0; }); }
     var pg = on ? $('p' + tab) : $('find'); pg.classList.remove('in', 'first'); void pg.offsetWidth; pg.classList.add('first'); window.scrollTo(0, 0);
   }
   $('bar').className = on ? '' : 'off'; if (!on) return;
   txt($('state'), S.conn === 'connecting' ? 'Connecting…' : stale ? 'No new data' : t.state == null ? (S.logged ? 'Waiting for data…' : S.asked ? 'Password needed' : 'Logging in…') : s.authorised === 0 ? 'Charger reports: not authorised' : t.online === 0 ? 'No contact with the power module' : t.state === 0 && modOff() ? 'Starting…' : Proto.STATE[t.state] || 'State ' + t.state);
   $('live').className = stale || S.conn !== 'on' ? 'dim' : S.pend ? 'pend' : '';
-  // With the module off, the charger keeps repeating its last readings, so they are not shown as live values.
-  var idle = modOff(); roll($('outV'), idle ? '–' : n(t.outV)); roll($('outA'), idle ? '–' : n(t.outA));
+  // Voltage is always shown: a connected battery keeps the output live, also with the module off. Current can lag about a
+  // second behind when the module switches off, so a current that cannot flow is not shown.
+  var idle = modOff() && t.outA > 0; roll($('outV'), n(t.outV)); roll($('outA'), idle ? '–' : n(t.outA));
   var p = s.presets && s.presets[s.preset - 1]; txt($('setV'), p ? 'Set to ' + d1(p[0]) + ' V' : ''); txt($('setA'), p ? 'Set to ' + d1(p[1]) + ' A' : '');
-  var known = t.soc != null && !idle, q = known ? Math.max(0, Math.min(100, t.soc)) : 0; $('soc').style.strokeDasharray = q + ' 100'; $('soc').style.opacity = q > 0 ? 1 : 0; txt($('pct'), known ? n(q, 0) + '%' : '–');
+  var known = t.soc != null, q = known ? Math.max(0, Math.min(100, t.soc)) : 0; $('soc').style.strokeDasharray = q + ' 100'; $('soc').style.opacity = q > 0 ? 1 : 0; txt($('pct'), known ? n(q, 0) + '%' : '–');
   var rc = isOn() && !stale && S.conn === 'on' ? 'ring charging' : 'ring'; if ($('ring').className !== rc) $('ring').className = rc;
-  txt($('soct'), p && t.state != null ? '100% is the set voltage, ' + d1(p[0]) + ' V' : S.name || '');
+  txt($('soct'), modOff() && t.outV > 10 ? 'The output still carries voltage' : p && t.state != null ? '100% is the set voltage, ' + d1(p[0]) + ' V' : S.name || '');
   VALS.forEach(function (v) { txt(v.el, v[1](t)); v.row.hidden = !!v[2] && !v[2](t); });
   var al = S.hello && S.hello.can === 2 ? Proto.alarms(t.alarmBytes) : [], ak = al.join('|');
   if (($('alarms')._k || '') !== ak) { $('alarms')._k = ak; $('alarms').textContent = ''; al.forEach(function (a) { $('alarms').appendChild(el('span', 'alarm', a)); }); if (ak) buzz('no'); }

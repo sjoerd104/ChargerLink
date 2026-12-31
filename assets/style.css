@@ -5,7 +5,11 @@
 html{background:var(--bg)}body{margin:0;background:var(--bg);color:var(--on);font:16px/1.4 system-ui,sans-serif;-webkit-user-select:none;user-select:none;transition:background-color .24s,color .24s;overflow-x:hidden}
 [hidden]{display:none!important}button,input{font:inherit;color:inherit}button{border:0;background:none;padding:0;text-align:inherit}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.page{max-width:560px;margin:auto;padding:0 16px 112px}h1{font-size:32px;line-height:1.2;font-weight:400;margin:0;padding:44px 4px 20px}
+.page{padding:0 max(16px,calc((100% - 528px)/2)) 112px}
+/* The three pages are a native horizontal scroller, so a swipe follows the finger. Each page scrolls up and down by itself. */
+#live{position:fixed;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}#live::-webkit-scrollbar,#live .page::-webkit-scrollbar{display:none}
+#live .page{flex:0 0 100%;min-width:0;height:100%;overflow-x:hidden;overflow-y:auto;scroll-snap-align:start;scroll-snap-stop:always;scrollbar-width:none}
+#live:not([data-tab="0"]) .ring *{animation-play-state:paused!important}h1{font-size:32px;line-height:1.2;font-weight:400;margin:0;padding:44px 4px 20px}
 h2{font-size:14px;font-weight:600;color:var(--pri);margin:0;padding:22px 4px 8px}.mut{color:var(--onv);font-size:14px}.lead{margin:0;padding:0 4px 14px}#info{padding-top:16px}.center{text-align:center}
 .t{font-size:16px}
 /* press feedback */
@@ -31,7 +35,7 @@ button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}button:disa
 .note p{margin:0 0 4px;font-size:14px;color:var(--onv)}.row{display:flex;gap:8px}.row .btn{padding:8px 10px;font-size:14px}.note .btn{min-height:46px}
 .fold{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .2s var(--dec),visibility 0s .2s}.fold>div{overflow:hidden;min-height:0;opacity:0;transition:opacity .12s}.fold>div>.tile{margin-top:8px}
 .fold.open{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .26s var(--dec)}.fold.open>div{opacity:1;transition:opacity .2s .04s}
-.chips{display:flex;gap:8px;overflow-x:auto;margin:14px -16px 4px;padding:0 16px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chips{overscroll-behavior-x:contain;display:flex;gap:8px;overflow-x:auto;margin:14px -16px 4px;padding:0 16px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chips button{display:flex;align-items:center;flex:none;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-size:14px;font-weight:500}.chips svg{width:0;height:18px;opacity:0;transition:width .3s var(--spring),margin .3s var(--spring),opacity .15s}.chips .sel{background:var(--sec);color:var(--ons);border-color:transparent}.chips .sel svg{width:18px;margin-right:6px;opacity:1}
 .ir{display:flex;justify-content:space-between;padding:6px 0;font-variant-numeric:tabular-nums}.ir span:first-child{color:var(--onv)}
 /* presets */
@@ -49,7 +53,7 @@ button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}button:disa
 .radar{position:relative;width:132px;height:132px;margin:20px auto 24px;display:grid;place-items:center}.radar span{width:84px;height:84px;border-radius:50%;background:var(--sec);color:var(--ons);display:grid;place-items:center;position:relative}.radar span svg{width:34px;height:34px}.radar i{position:absolute;inset:24px;border-radius:50%;background:var(--pri);opacity:0}.radar.on i{animation:rad 2s var(--dec) infinite}.radar.on i+i{animation-delay:1s}@keyframes rad{0%{transform:scale(1);opacity:.3}to{transform:scale(2.1);opacity:0}}
 #list,#olist{margin-top:14px}.dev{display:flex!important;justify-content:space-between;align-items:center;animation:rise .28s var(--dec)}
 /* pages, bar, dialog, message */
-.in{animation:thru .26s var(--dec)}@keyframes thru{from{opacity:0;transform:scale(.97)}}@keyframes rise{from{opacity:0;transform:translateY(12px)}}@keyframes pop{from{opacity:0;transform:scale(.8)}}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}@keyframes pop{from{opacity:0;transform:scale(.8)}}
 .first>*{animation:rise .32s var(--dec) backwards}.first>:nth-child(2){animation-delay:30ms}.first>:nth-child(n+3){animation-delay:60ms}.first>:nth-child(n+6){animation-delay:90ms}
 #live{transition:opacity .24s}#live.dim .page>*:not(h1){opacity:.5}
 #bar{position:fixed;left:0;right:0;width:max-content;margin:auto;bottom:14px;display:flex;gap:4px;height:64px;padding:8px;border-radius:32px;background:var(--c2);box-shadow:0 6px 20px #0006;transform:none;transition:transform .42s var(--spring),opacity .2s,background-color .24s}#bar.off{transform:translateY(160%);opacity:0;visibility:hidden;transition:transform .2s var(--acc),opacity .2s,visibility 0s .2s}
