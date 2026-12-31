@@ -184,6 +184,11 @@ public class MainActivity extends Activity {
       int c; try { c = Color.parseColor(hex); } catch (RuntimeException e) { return; }
       paint(c, light); getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("bg", c).putBoolean("light", light).apply();
     }}); }
+    /** Opens the project page in the browser. Only this app's own page is allowed. */
+    @JavascriptInterface public void open(final String url) { ui.post(new Runnable() { public void run() {
+      if (!url.startsWith("https://github.com/sjoerd104/ChargerLink")) return;
+      try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); } catch (RuntimeException e) { }
+    }}); }
     @JavascriptInterface public void haptic(final String k) { ui.post(new Runnable() { public void run() {
       if (web != null) web.performHapticFeedback("ok".equals(k) ? 16 : "no".equals(k) ? 17 : 4); // confirm, reject, clock tick
     }}); }

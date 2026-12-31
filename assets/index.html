@@ -36,7 +36,7 @@
   <button class="tile" id="bA" aria-label="Change current"><span class="lab">Current<svg><use href="#i-edit"/></svg></span><span class="num"><b id="outA">–</b><i>A</i></span><span class="mut" id="setA"></span></button>
  </div>
  <div class="fold" id="locked"><div><div class="tile note"><p>View only. Check that these values match the charger's own screen, then turn on controls.</p><button class="btn tonal" id="unlock">Turn on controls</button></div></div></div>
- <div class="fold" id="diff"><div><div class="tile note"><p id="difft"></p><div class="row"><button class="btn tonal" id="dsave">Save to preset</button><button class="btn tonal" id="dback">Back to preset</button></div></div></div></div>
+ <div class="fold" id="diff"><div><div class="tile differ"><p id="difft"></p><button id="dsave">Save</button><button id="dback">Undo</button></div></div></div>
  <div class="chips" id="chips"></div>
  <button id="out" class="btn"><svg><use href="#i-power"/></svg><span></span></button>
  <h2>This charge</h2><div class="tile" id="vals"></div>
@@ -58,9 +58,10 @@
   <button class="gt go" id="disc"><span class="t">Disconnect</span><svg><use href="#i-bt"/></svg></button>
   <button class="gt go share"><span class="t">Share log</span><svg><use href="#i-share"/></svg></button>
  </div>
- <p class="mut lead" id="info"></p>
+ <h2>About</h2><div class="group"><div class="gt" id="info"></div><button class="gt go" id="src"><span><span class="t">Source code</span><span class="mut">github.com/sjoerd104/ChargerLink</span></span><svg><use href="#i-next"/></svg></button></div>
 </section>
 </main>
+<div id="fade"></div>
 <nav id="bar" class="off"><button class="on"><svg><use href="#i-bolt"/></svg><span><em>Charge</em></span></button><button><svg><use href="#i-mark"/></svg><span><em>Presets</em></span></button><button><svg><use href="#i-tune"/></svg><span><em>Settings</em></span></button></nav>
 <dialog id="dlg"><form method="dialog"><h3 id="dt"></h3><p id="dp"></p><div id="df"></div><p class="err" id="de"></p><div class="acts"><button type="button" class="btn text" id="dc">Cancel</button><button class="btn pri" id="dok">OK</button></div></form></dialog>
 <div id="toast" role="status"></div>

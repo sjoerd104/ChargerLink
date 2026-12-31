@@ -1,5 +1,5 @@
 'use strict';
-var VER = '1.6';
+var VER = '1.7';
 var $ = function (id) { return document.getElementById(id); }, C = Proto.cmd;
 var store = { get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 var S = { conn: 'off', addr: '', name: '', hello: null, logged: false, tele: {}, set: {}, devs: {}, wanted: false, tries: 0, last: 0, pend: null, quiet: 0, wait: 0, asked: false, ps: null, busy: '' }, tab = 0;
@@ -160,6 +160,7 @@ $('unlock').onclick = function () { ask({ title: 'Turn on controls?', text: 'Do 
 $('scan').onclick = function () { S.devs = {}; $('list').textContent = ''; $('olist').textContent = ''; $('others').hidden = true; Native.scan(); };
 $('others').onclick = function () { $('olist').hidden = !$('olist').hidden; $('others').textContent = $('olist').hidden ? 'Show other devices' : 'Hide other devices'; };
 $('pw').onclick = askPw;
+$('src').onclick = function () { if (Native.open) Native.open('https://github.com/sjoerd104/ChargerLink'); };
 $('disc').onclick = function () { S.wanted = false; Native.disconnect(); };
 [].forEach.call(document.querySelectorAll('.share'), function (b) { b.onclick = function () { Native.share('Charger Link ' + VER + ', firmware ' + (S.hello ? S.hello.fw : '?') + '\n' + (head.concat(log.length ? ['...'] : [], log).join('\n') || 'empty')); }; });
 
@@ -174,8 +175,8 @@ var GROUPS = [
     { k: 'slow', t: 'Slow current drop', d: 'Lowers the current gradually near the end', sw: 1, v: function (s) { return !!s.slowDrop; }, f: function (s) { var v = s.slowDrop ? 0 : 1; S.busy = 'slow'; change(C.slowDrop(v), function (q) { return q.slowDrop === v; }, 'Slow current drop is ' + (v ? 'on.' : 'off.')); } },
     { k: 'soft', t: 'Soft start', v: function (s) { return s.softStart ? s.softStart + ' s' : 'Off'; }, f: function (s) { askNum('Soft start', 'Seconds, or 0 for off. The original app uses 5 to 20.', s.softStart, 0, 20, function (x) { x = Math.round(x); change(C.softStart(x), function (q) { return q.softStart === x; }, 'Soft start set.'); }); } }]],
   ['Auto shutdown', [
-    { k: 'after', t: 'Shut down after', v: function (s) { return s.offDelay ? n(s.offDelay, 0) + ' min' : 'Off'; }, f: function (s) { askNum('Shut down after', 'Minutes after the current gets low, or 0 for off.', s.offDelay, 0, 600, function (x) { change(C.offDelay(x), function (q) { return near(q.offDelay, x); }, 'Shutdown delay set.'); }); } },
-    { k: 'below', t: 'Low current', v: function (s) { return n(s.offA) + ' A'; }, f: function (s) { askNum('Low current', 'The delay starts below this many amps.', s.offA, 0, 10, function (x) { change(C.offA(x), function (q) { return near(q.offA, x); }, 'Shutdown current set.'); }); } }]]
+    { k: 'after', t: 'Shut down after', d: 'Counts once the current is low', v: function (s) { return s.offDelay ? n(s.offDelay, 0) + ' min' : 'Off'; }, f: function (s) { askNum('Shut down after', 'Minutes after the current gets low, or 0 for off.', s.offDelay, 0, 600, function (x) { change(C.offDelay(x), function (q) { return near(q.offDelay, x); }, 'Shutdown delay set.'); }); } },
+    { k: 'below', t: 'Low current is below', v: function (s) { return n(s.offA) + ' A'; }, f: function (s) { askNum('Low current', 'The countdown starts below this many amps.', s.offA, 0, 10, function (x) { change(C.offA(x), function (q) { return near(q.offA, x); }, 'Shutdown current set.'); }); } }]]
 ];
 var ROWS = [];
 GROUPS.forEach(function (g) {
@@ -247,6 +248,7 @@ function addDev(a, name, rssi) {
   S.devs[a] = { name: name, rssi: rssi, m: m }; $(can ? 'list' : 'olist').appendChild(b); if (!can) $('others').hidden = false;
 }
 function modOff() { return S.hello && S.hello.can === 2 ? !!(S.tele.alarmBytes && (S.tele.alarmBytes[1] & 1)) || S.tele.state === 4 || S.tele.state === 43 : S.tele.state === 4 || S.tele.state === 43; }
+function about(rows) { var b = $('info'); rows.forEach(function (r, i) { var e = b.children[i]; if (!e) { e = el('div', 'ir'); e.appendChild(el('span', '', r[0])); e.appendChild(el('span')); b.appendChild(e); } txt(e.children[1], r[1]); }); }
 function d1(x) { return n(x, near(x * 10, Math.round(x * 10)) ? 1 : 2); }
 function draw() {
   var on = S.conn !== 'off', t = S.tele, s = S.set, stale = S.conn === 'on' && Date.now() - S.last > 8000;
@@ -264,7 +266,7 @@ function draw() {
   var p = s.presets && s.presets[s.preset - 1]; txt($('setV'), p ? 'Set to ' + d1(p[0]) + ' V' : ''); txt($('setA'), p ? 'Set to ' + d1(p[1]) + ' A' : '');
   var known = t.soc != null, q = known ? Math.max(0, Math.min(100, t.soc)) : 0; $('soc').style.strokeDasharray = q + ' 100'; $('soc').style.opacity = q > 0 ? 1 : 0; txt($('pct'), known ? n(q, 0) + '%' : '–');
   var rc = isOn() && !stale && S.conn === 'on' ? 'ring charging' : 'ring'; if ($('ring').className !== rc) $('ring').className = rc;
-  txt($('soct'), modOff() && t.outV > 10 ? 'The output still carries voltage' : p && t.state != null ? '100% is the set voltage, ' + d1(p[0]) + ' V' : S.name || '');
+  txt($('soct'), modOff() && t.outV > 10 ? 'The output still carries voltage' : p && t.outV != null && isOn() ? (p[0] - t.outV > 0.15 ? n(p[0] - t.outV, 1) + ' V below the set voltage' : 'Set voltage reached, the current now drops') : S.name || '');
   VALS.forEach(function (v) { txt(v.el, v[1](t)); v.row.hidden = !!v[2] && !v[2](t); });
   var al = S.hello && S.hello.can === 2 ? Proto.alarms(t.alarmBytes) : [], ak = al.join('|');
   if (($('alarms')._k || '') !== ak) { $('alarms')._k = ak; $('alarms').textContent = ''; al.forEach(function (a) { $('alarms').appendChild(el('span', 'alarm', a)); }); if (ak) buzz('no'); }
@@ -279,9 +281,9 @@ function draw() {
     o.box.className = 'gt pre' + (sel ? ' sel' : ''); o.chip.className = sel ? 'sel' : ''; o.use.disabled = o.ed.disabled = o.chip.disabled = dis;
   });
   var sp = sv && sv[s.preset - 1], df = ctl && !S.pend && sp && p && !same(sp, p); if (!S.pend) $('diff').classList.toggle('open', !!df);
-  if (df) txt($('difft'), 'The charger is set to ' + n(p[0]) + ' V, ' + n(p[1]) + ' A. ' + (sp[2] || 'Preset ' + s.preset) + ' is still ' + n(sp[0]) + ' V, ' + n(sp[1]) + ' A.');
+  if (df) txt($('difft'), (sp[2] || 'Preset ' + s.preset) + ' is ' + d1(sp[0]) + ' V, ' + d1(sp[1]) + ' A');
   ROWS.forEach(function (r) { r.el.disabled = !r.always && !ctl; if (r.sw) { sw(r.el, r.v(s)); r.el.classList.toggle('busy', S.busy === r.k && !!S.pend); } else txt(r.out, r.v(s)); });
-  txt($('info'), 'Charger Link ' + VER + (S.hello ? '. ' + S.name + ', firmware ' + S.hello.fw.toFixed(2) + ', ID ' + S.hello.id + (t.whTotal != null ? '. In total ' + n(t.whTotal / 1000, 2) + ' kWh in ' + Math.floor(t.timeTotal / 3600) + ' hours' : '') + (s.maxV != null ? '. Range ' + s.minV + ' to ' + s.maxV + ' V' : '') : '') + '.');
+  about([['App version', VER], ['Charger', S.name], ['Firmware', S.hello ? S.hello.fw.toFixed(2) : '–'], ['Charger ID', S.hello ? S.hello.id : '–'], ['Voltage range', s.maxV != null ? s.minV + ' to ' + s.maxV + ' V' : '–'], ['Total energy', t.whTotal != null ? n(t.whTotal / 1000, 2) + ' kWh' : '–'], ['Total time', t.timeTotal != null ? Math.floor(t.timeTotal / 3600) + ' hours' : '–']]);
 }
 // Watchdog, every 2 s: repeat an unanswered login step, then refresh, then reconnect when the charger goes silent.
 setInterval(function () {
