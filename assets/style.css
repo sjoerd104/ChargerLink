@@ -6,9 +6,9 @@ html{background:var(--bg)}body{margin:0;background:var(--bg);color:var(--on);fon
 [hidden]{display:none!important}button,input{font:inherit;color:inherit}button{border:0;background:none;padding:0;text-align:inherit}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .page{padding:0 max(16px,calc((100% - 528px)/2)) 112px}
-/* The three pages are a native horizontal scroller, so a swipe follows the finger. Each page scrolls up and down by itself. */
-#live{position:fixed;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}#live::-webkit-scrollbar,#live .page::-webkit-scrollbar{display:none}
-#live .page{flex:0 0 100%;min-width:0;height:100%;overflow-x:hidden;overflow-y:auto;scroll-snap-align:start;scroll-snap-stop:always;scrollbar-width:none}
+/* The three pages lie side by side in one strip. app.js moves the strip with the finger; each page scrolls up and down by itself. */
+#live{position:fixed;inset:0;display:flex;touch-action:pan-y;will-change:transform}#live[hidden]{display:none}#live .page::-webkit-scrollbar{display:none}
+#live .page{flex:0 0 100%;min-width:0;height:100%;overflow-x:hidden;overflow-y:auto;touch-action:pan-y;scrollbar-width:none}
 #live:not([data-tab="0"]) .ring *{animation-play-state:paused!important}h1{font-size:32px;line-height:1.2;font-weight:400;margin:0;padding:34px 4px 18px}
 h2{font-size:14px;font-weight:600;color:var(--pri);margin:0;padding:22px 4px 8px}.mut{color:var(--onv);font-size:14px}.lead{margin:0;padding:0 4px 14px}.center{text-align:center}
 .t{font-size:16px}
@@ -54,9 +54,9 @@ button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}button:disa
 .radar{position:relative;width:132px;height:132px;margin:20px auto 24px;display:grid;place-items:center}.radar span{width:84px;height:84px;border-radius:50%;background:var(--sec);color:var(--ons);display:grid;place-items:center;position:relative}.radar span svg{width:34px;height:34px}.radar i{position:absolute;inset:24px;border-radius:50%;background:var(--pri);opacity:0}.radar.on i{animation:rad 2s var(--dec) infinite}.radar.on i+i{animation-delay:1s}@keyframes rad{0%{transform:scale(1);opacity:.3}to{transform:scale(2.1);opacity:0}}
 #list,#olist{margin-top:14px}.dev{display:flex!important;justify-content:space-between;align-items:center;animation:rise .28s var(--dec)}
 /* pages, bar, dialog, message */
-@keyframes rise{from{opacity:0;transform:translateY(12px)}}@keyframes pop{from{opacity:0;transform:scale(.8)}}
+.in{animation:thru .26s var(--dec)}@keyframes thru{from{opacity:0;transform:scale(.97)}}@keyframes rise{from{opacity:0;transform:translateY(12px)}}@keyframes pop{from{opacity:0;transform:scale(.8)}}
 .first>*{animation:rise .32s var(--dec) backwards}.first>:nth-child(2){animation-delay:30ms}.first>:nth-child(n+3){animation-delay:60ms}.first>:nth-child(n+6){animation-delay:90ms}
-#live{transition:opacity .24s}#live.dim .page>*:not(h1){opacity:.5}
+#live.dim .page>*:not(h1){opacity:.5}
 /* soft edges instead of a hard cut under the status and gesture bars */
 #fade{position:fixed;inset:0;pointer-events:none}#fade::before,#fade::after{content:"";position:absolute;left:0;right:0}#fade::before{top:0;height:22px;background:linear-gradient(var(--bg),transparent)}#fade::after{bottom:0;height:76px;background:linear-gradient(transparent,var(--bg))}
 #bar{position:fixed;left:0;right:0;width:max-content;margin:auto;bottom:14px;display:flex;gap:4px;height:64px;padding:8px;border-radius:32px;background:var(--c2);box-shadow:0 6px 20px #0006;transform:none;transition:transform .42s var(--spring),opacity .2s,background-color .24s}#bar.off{transform:translateY(160%);opacity:0;visibility:hidden;transition:transform .2s var(--acc),opacity .2s,visibility 0s .2s}

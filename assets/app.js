@@ -1,5 +1,5 @@
 'use strict';
-var VER = '1.7';
+var VER = '1.8';
 var $ = function (id) { return document.getElementById(id); }, C = Proto.cmd;
 var store = { get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 var S = { conn: 'off', addr: '', name: '', hello: null, logged: false, tele: {}, set: {}, devs: {}, wanted: false, tries: 0, last: 0, pend: null, quiet: 0, wait: 0, asked: false, ps: null, busy: '' }, tab = 0;
@@ -195,23 +195,37 @@ var PRE = [1, 2, 3, 4].map(function (k) {
   e.onclick = function () { editPreset(k); };
   return o;
 });
-// Tabs. The bar follows the page that is mostly in view; goal is set while a tap on the bar is still scrolling there.
-var goal = null, goalT;
-function reach() { goal = null; clearTimeout(goalT); }
+// Tabs. A tap fades the new page in. A swipe moves the strip of pages with the finger and snaps over on release.
+var strip = $('live'), drag = null;
+function slide(px, ms) { strip.style.transition = ms ? 'transform ' + ms + 'ms var(--dec)' : 'none'; strip.style.transform = 'translateX(calc(' + -100 * tab + '% + ' + px + 'px))'; }
 function setTab(i) { if (i === tab) return; tab = i; drawBar(); buzz('tick'); }
 function go(i) {
-  if (i === tab) return $('p' + i).scrollTo({ top: 0, behavior: 'smooth' });
-  setTab(i); reach(); goal = i; goalT = setTimeout(function () { reach(); follow(); }, 900);
-  $('live').scrollTo({ left: i * $('live').clientWidth, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+  var p = $('p' + i); if (i === tab) return p.scrollTo({ top: 0, behavior: 'smooth' });
+  drag = null; setTab(i); slide(0); p.classList.remove('in', 'first'); void p.offsetWidth; p.classList.add('in');
 }
-function follow() {
-  var w = $('live').clientWidth; if (!w) return; var x = $('live').scrollLeft / w;
-  if (goal !== null) { if (Math.abs(x - goal) < 0.02) reach(); return; }
-  setTab(Math.max(0, Math.min(2, Math.round(x))));
+strip.addEventListener('pointerdown', function (e) {
+  if (!e.isPrimary || e.pointerType === 'mouse') return;
+  if ($('chips').contains(e.target) && $('chips').style.touchAction === 'auto') return; // this row scrolls sideways itself
+  var w = strip.clientWidth, off = strip.getBoundingClientRect().left + tab * w, moving = Math.abs(off) > 1;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: off, off: off, on: moving, px: e.clientX, t: e.timeStamp, v: 0 };
+  if (moving) slide(off); // caught while still snapping
+});
+strip.addEventListener('pointermove', function (e) {
+  var d = drag; if (!d || e.pointerId !== d.id) return; var dx = e.clientX - d.x, dt = e.timeStamp - d.t;
+  if (!d.on) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - d.y)) return; d.on = true; d.x = e.clientX; dx = 0; $('p' + tab).classList.remove('in', 'first'); strip.setPointerCapture(d.id); }
+  if (dt > 0) { d.v = 0.3 * d.v + 0.7 * (e.clientX - d.px) / dt; d.px = e.clientX; d.t = e.timeStamp; }
+  d.off = d.from + dx; if (tab === 0 && d.off > 0 || tab === 2 && d.off < 0) d.off *= 0.25; slide(d.off);
+});
+function drop(e) {
+  var d = drag; if (!d || e.pointerId !== d.id) return; drag = null; if (!d.on) return;
+  var w = strip.clientWidth, v = e.type === 'pointerup' && e.timeStamp - d.t < 80 ? d.v : 0, side = d.off < 0 ? 1 : -1, to = tab + side;
+  var over = e.type === 'pointerup' && to >= 0 && to <= 2 && (Math.abs(v) > 0.25 ? v * side < 0 : Math.abs(d.off) > w * 0.4), left = over ? w - Math.abs(d.off) : Math.abs(d.off);
+  if (over) setTab(to); slide(0, Math.round(Math.max(130, Math.min(230, 1.6 * left / Math.max(Math.abs(v), 1)))));
 }
-$('live').addEventListener('scroll', follow, { passive: true });
-$('live').addEventListener('touchstart', reach, { passive: true });
-window.addEventListener('resize', function () { $('live').scrollLeft = tab * $('live').clientWidth; });
+strip.addEventListener('pointerup', drop); strip.addEventListener('pointercancel', drop);
+// Swiping on the preset chips changes page too, unless there are more chips than fit.
+function fitChips() { var c = $('chips'); c.style.touchAction = c.scrollWidth > c.clientWidth ? 'auto' : 'pan-y'; }
+window.addEventListener('resize', fitChips);
 function drawBar() { $('live').dataset.tab = tab; [0, 1, 2].forEach(function (i) { $('p' + i).inert = i !== tab; }); [].forEach.call($('bar').children, function (b, i) { b.className = i === tab ? 'on' : ''; b.setAttribute('aria-current', i === tab ? 'page' : 'false'); }); }
 [].forEach.call($('bar').children, function (b, i) { b.setAttribute('aria-label', b.textContent); b.onclick = function () { go(i); }; });
 // Appearance
@@ -249,12 +263,20 @@ function addDev(a, name, rssi) {
 }
 function modOff() { return S.hello && S.hello.can === 2 ? !!(S.tele.alarmBytes && (S.tele.alarmBytes[1] & 1)) || S.tele.state === 4 || S.tele.state === 43 : S.tele.state === 4 || S.tele.state === 43; }
 function about(rows) { var b = $('info'); rows.forEach(function (r, i) { var e = b.children[i]; if (!e) { e = el('div', 'ir'); e.appendChild(el('span', '', r[0])); e.appendChild(el('span')); b.appendChild(e); } txt(e.children[1], r[1]); }); }
+// With the output off, a voltage that stays put comes from a battery. Without one it drops, as the charger's capacitors empty.
+function battery(t) {
+  if (!modOff() || !(t.outV > 10)) { t.ref = null; return t.bat = false; }
+  if (t.ref == null || Math.abs(t.outV - t.ref) > 0.3) { t.ref = t.outV; t.since = Date.now(); t.bat = false; }
+  else if (Date.now() - t.since > 3000) { t.bat = true; t.ref = t.outV; t.since = Date.now(); }
+  return t.bat;
+}
+var chipKey = '';
 function d1(x) { return n(x, near(x * 10, Math.round(x * 10)) ? 1 : 2); }
 function draw() {
   var on = S.conn !== 'off', t = S.tele, s = S.set, stale = S.conn === 'on' && Date.now() - S.last > 8000;
   if ($('live').hidden === on || $('find').hidden !== on) { // switching between the search screen and the charger
     $('find').hidden = on; $('live').hidden = !on;
-    if (on) { reach(); tab = 0; drawBar(); $('live').scrollLeft = 0; [0, 1, 2].forEach(function (i) { $('p' + i).scrollTop = 0; }); }
+    if (on) { drag = null; tab = 0; drawBar(); slide(0); [0, 1, 2].forEach(function (i) { $('p' + i).scrollTop = 0; }); }
     var pg = on ? $('p' + tab) : $('find'); pg.classList.remove('in', 'first'); void pg.offsetWidth; pg.classList.add('first'); window.scrollTo(0, 0);
   }
   $('bar').className = on ? '' : 'off'; if (!on) return;
@@ -262,11 +284,12 @@ function draw() {
   $('live').className = stale || S.conn !== 'on' ? 'dim' : S.pend ? 'pend' : '';
   // Voltage is always shown: a connected battery keeps the output live, also with the module off. Current can lag about a
   // second behind when the module switches off, so a current that cannot flow is not shown.
-  var idle = modOff() && t.outA > 0; roll($('outV'), n(t.outV)); roll($('outA'), idle ? '–' : n(t.outA));
+  var bat = battery(t), idle = modOff() && t.outA > 0; roll($('outV'), n(t.outV)); roll($('outA'), idle ? '–' : n(t.outA));
   var p = s.presets && s.presets[s.preset - 1]; txt($('setV'), p ? 'Set to ' + d1(p[0]) + ' V' : ''); txt($('setA'), p ? 'Set to ' + d1(p[1]) + ' A' : '');
   var known = t.soc != null, q = known ? Math.max(0, Math.min(100, t.soc)) : 0; $('soc').style.strokeDasharray = q + ' 100'; $('soc').style.opacity = q > 0 ? 1 : 0; txt($('pct'), known ? n(q, 0) + '%' : '–');
   var rc = isOn() && !stale && S.conn === 'on' ? 'ring charging' : 'ring'; if ($('ring').className !== rc) $('ring').className = rc;
-  txt($('soct'), modOff() && t.outV > 10 ? 'The output still carries voltage' : p && t.outV != null && isOn() ? (p[0] - t.outV > 0.15 ? n(p[0] - t.outV, 1) + ' V below the set voltage' : 'Set voltage reached, the current now drops') : S.name || '');
+  txt($('soct'), bat ? 'Battery connected' : p && t.outV != null && isOn() ? (p[0] - t.outV > 0.15 ? n(p[0] - t.outV, 1) + ' V below the set voltage' : 'Set voltage reached, the current now drops') : S.name || '');
+  txt($('labV'), bat ? 'Battery voltage' : 'Voltage');
   VALS.forEach(function (v) { txt(v.el, v[1](t)); v.row.hidden = !!v[2] && !v[2](t); });
   var al = S.hello && S.hello.can === 2 ? Proto.alarms(t.alarmBytes) : [], ak = al.join('|');
   if (($('alarms')._k || '') !== ak) { $('alarms')._k = ak; $('alarms').textContent = ''; al.forEach(function (a) { $('alarms').appendChild(el('span', 'alarm', a)); }); if (ak) buzz('no'); }
@@ -280,6 +303,7 @@ function draw() {
     var x = sv && sv[i], sel = s.preset === i + 1, dis = !ctl || !x; txt(o.name, x ? x[2] : ''); txt(o.v, x ? n(x[0]) + ' V' : '–'); txt(o.a, x ? n(x[1]) + ' A' : ''); txt(o.ct, x ? x[2] || d1(x[0]) + ' V' : '–');
     o.box.className = 'gt pre' + (sel ? ' sel' : ''); o.chip.className = sel ? 'sel' : ''; o.use.disabled = o.ed.disabled = o.chip.disabled = dis;
   });
+  var ck = PRE.map(function (o) { return o.ct.textContent; }).join('|') + s.preset; if (chipKey !== ck) { chipKey = ck; fitChips(); setTimeout(fitChips, 350); }
   var sp = sv && sv[s.preset - 1], df = ctl && !S.pend && sp && p && !same(sp, p); if (!S.pend) $('diff').classList.toggle('open', !!df);
   if (df) txt($('difft'), (sp[2] || 'Preset ' + s.preset) + ' is ' + d1(sp[0]) + ' V, ' + d1(sp[1]) + ' A');
   ROWS.forEach(function (r) { r.el.disabled = !r.always && !ctl; if (r.sw) { sw(r.el, r.v(s)); r.el.classList.toggle('busy', S.busy === r.k && !!S.pend); } else txt(r.out, r.v(s)); });

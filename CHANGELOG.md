@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8
+- Faster page changes: a tap fades the page in, a swipe follows your finger and snaps over quickly
+- With the output off, it says when a battery is connected and shows the battery voltage
+
 ## v1.7
 - Tidier screens: compact preset reminder, clearer auto shutdown labels, an About section
 - Shows how far the battery is below the set voltage
