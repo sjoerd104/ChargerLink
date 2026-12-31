@@ -10,7 +10,7 @@
 An Android app for the adjustable Bluetooth lithium battery chargers from AliExpress that normally only work
 with the "CAN-Control" WeChat mini program, like the **Increase TR72-3500** (20-100 V, 1-40 A, 3500 W).
 
-The listing I bought mine from says there is no standalone app. Now there is: no WeChat, no account, just Bluetooth.
+[The listing I bought mine from](https://www.aliexpress.com/item/1005009668086020.html) says there is no standalone app. Now there is: no WeChat, no account, just Bluetooth.
 
 ## Features
 - **Live readings**: voltage, current, power, energy, charge, time, temperature and faults
@@ -41,10 +41,10 @@ It probably is if:
 - its Bluetooth name starts with `CAN_`, for example `CAN_100V40A`
 - it is a flat metal box (about 305 x 125 x 40 mm) with two fans and a small colour screen on the front
 
-They are sold under long names such as "20V - 100V 1A - 40A Lithium ion Lifepo4 Battery Charger Bluetooth
-Current Voltage Adjustable 48V 60V 67.2V 72V 84V 3500W" or "INCREASE TR72-3500 Lithium Battery Charger
-Adjustable Current Voltage 20-100V 40A with Bluetooth"
-([example on AliExpress](https://www.aliexpress.com/item/1005010032400680.html), another seller than mine).
+Mine is [this one on AliExpress](https://www.aliexpress.com/item/1005009668086020.html). They are sold under long
+names such as "20V - 100V 1A - 40A Lithium ion Lifepo4 Battery Charger Bluetooth Current Voltage Adjustable 48V
+60V 67.2V 72V 84V 3500W" or "INCREASE TR72-3500 Lithium Battery Charger Adjustable Current Voltage 20-100V 40A
+with Bluetooth".
 
 | Charger | Module | Firmware | Works |
 |---|---|---|---|
