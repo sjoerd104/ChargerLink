@@ -7,6 +7,10 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.*;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.graphics.drawable.ColorDrawable;
+import android.view.View;
 import android.view.WindowManager;
 import android.webkit.*;
 import java.util.*;
@@ -26,10 +30,11 @@ public class MainActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
-    getWindow().setStatusBarColor(Color.rgb(16, 20, 24)); getWindow().setNavigationBarColor(Color.rgb(16, 20, 24));
+    // The last used background, so the app opens in its own colour instead of flashing.
+    SharedPreferences sp = getSharedPreferences("ui", MODE_PRIVATE); int bg = sp.getInt("bg", Color.rgb(17, 19, 24));
     BluetoothManager m = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
     adapter = m == null ? null : m.getAdapter();
-    web = new WebView(this); web.setBackgroundColor(Color.rgb(16, 20, 24));
+    web = new WebView(this); web.setVerticalScrollBarEnabled(false); paint(bg, sp.getBoolean("light", false));
     web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
     web.getSettings().setTextZoom(100);
     web.setWebViewClient(new WebViewClient() {
@@ -38,6 +43,29 @@ public class MainActivity extends Activity {
     web.addJavascriptInterface(new Bridge(), "Native");
     setContentView(web);
     web.loadUrl("file:///android_asset/index.html");
+  }
+  void paint(int bg, boolean light) {
+    getWindow().setStatusBarColor(bg); getWindow().setNavigationBarColor(bg); getWindow().setBackgroundDrawable(new ColorDrawable(bg)); web.setBackgroundColor(bg);
+    web.setSystemUiVisibility(light ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* light navigation bar */ : 0);
+  }
+  @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); emit("theme", palette(), ""); }
+  /** The phone's Material You colours (Android 14 and later) and whether dark mode is on. */
+  static final String[][] ROLES = {{"pri", "primary"}, {"onp", "on_primary"}, {"sec", "secondary_container"}, {"ons", "on_secondary_container"}, {"bg", "surface"}, {"c1", "surface_container"}, {"c2", "surface_container_high"}, {"c3", "surface_container_highest"}, {"on", "on_surface"}, {"onv", "on_surface_variant"}, {"out", "outline"}, {"line", "outline_variant"}, {"err", "error"}, {"errc", "error_container"}, {"onerrc", "on_error_container"}};
+  String palette() {
+    JSONObject o = new JSONObject();
+    try {
+      Resources r = getResources(); o.put("dark", (r.getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+      for (String m : new String[]{"dark", "light"}) {
+        JSONObject c = new JSONObject();
+        for (String[] x : ROLES) {
+          int id = r.getIdentifier("system_" + x[1] + "_" + m, "color", "android");
+          if (id == 0) { c = null; break; }
+          c.put(x[0], String.format("#%06X", r.getColor(id, null) & 0xFFFFFF));
+        }
+        if (c != null) o.put(m.substring(0, 1), c);
+      }
+    } catch (Exception e) { }
+    return o.toString();
   }
   @Override public void onBackPressed() {
     web.evaluateJavascript("window.onBack?window.onBack():false", new ValueCallback<String>() {
@@ -150,6 +178,15 @@ public class MainActivity extends Activity {
   }};
 
   final class Bridge {
+    @JavascriptInterface public String sys() { return palette(); }
+    @JavascriptInterface public void bars(final String hex, final boolean light) { ui.post(new Runnable() { public void run() {
+      if (web == null) return;
+      int c; try { c = Color.parseColor(hex); } catch (RuntimeException e) { return; }
+      paint(c, light); getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("bg", c).putBoolean("light", light).apply();
+    }}); }
+    @JavascriptInterface public void haptic(final String k) { ui.post(new Runnable() { public void run() {
+      if (web != null) web.performHapticFeedback("ok".equals(k) ? 16 : "no".equals(k) ? 17 : 4); // confirm, reject, clock tick
+    }}); }
     @JavascriptInterface public void scan() { ui.post(new Runnable() { public void run() {
       if (scanning || !usable()) return;
       scanner = adapter.getBluetoothLeScanner(); if (scanner == null) return;

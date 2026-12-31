@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.chargerlink" android:versionCode="5" android:versionName="1.4">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.chargerlink" android:versionCode="5" android:versionName="1.5">
+  <!-- versionCode stays 5 on purpose: Android then allows installing any version over any other, older ones too. -->
   <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="34"/>
   <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:maxSdkVersion="65536"/>
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
