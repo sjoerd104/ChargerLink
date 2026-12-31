@@ -9,27 +9,27 @@ header{display:flex;align-items:center;justify-content:space-between;min-height:
 .mut{color:var(--mut);font-size:14px}.wide{width:100%}.row{display:flex;gap:10px}.row>*{flex:1}
 .dev{display:flex;justify-content:space-between;width:100%;margin-top:8px;text-align:left}
 #state{font-size:18px;font-weight:600}#live{font-variant-numeric:tabular-nums}
-.big{display:flex;gap:16px;margin:8px 0 2px}.big>div{flex:1}.big b{font-size:44px;line-height:1.1;font-weight:600;letter-spacing:-1px}.big span{font-size:20px;color:var(--mut);margin-left:3px}
+.big{display:flex;gap:10px;margin:10px 0 2px}.big>button{flex:1;text-align:left;padding:8px 10px 10px;margin:0;min-width:0;white-space:nowrap}.setl{color:var(--mut);font-size:14px;margin-top:2px;white-space:normal}.setl i,.setl u{white-space:nowrap}.setl i{font-style:normal}.setl u{color:var(--acc);text-decoration:none}.hd{display:flex;justify-content:space-between;align-items:center;margin-top:20px}.hd h2{margin:0}.hd button{border:0;background:none;color:var(--acc);padding:0 0 0 24px}.steps{display:flex;gap:8px;margin:-4px 0 12px}.steps button{flex:1;padding:0;background:var(--bg)}.note button{color:var(--tx);padding:8px}.presets button.edit{border-style:dashed}.presets em{display:block;font-style:normal;font-size:14px;color:var(--acc);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.big b{font-size:clamp(28px,10vw,38px);line-height:1.1;font-weight:600;letter-spacing:-1px}.big span{font-size:20px;color:var(--mut);margin-left:3px}
 .bar{height:8px;background:var(--line);border-radius:4px;margin:14px 0 6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;margin:12px 0 0}dl div{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line)}dt{color:var(--mut);font-size:14px}dd{margin:0}
 .presets{display:grid;grid-template-columns:1fr 1fr;gap:10px}.presets button{text-align:left;line-height:1.3}.presets button.sel{border:2px solid var(--acc)}.presets b{display:block;font-size:18px}
 .set{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:12px 0;text-align:left}.set em{font-style:normal;color:var(--acc);white-space:nowrap}
-.alarm{color:var(--warn);margin:8px 0 0}.alarm.f{color:var(--bad)}.note{border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0;font-size:14px;color:var(--mut)}
+.alarm{color:var(--bad);margin:8px 0 0}.note{border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0;font-size:14px;color:var(--mut)}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--tx);width:calc(100% - 32px);max-width:420px;padding:20px}dialog::backdrop{background:#000a}dialog h2{margin:0 0 8px;font-size:18px}dialog p{margin:0 0 12px;color:var(--mut)}
 dialog label{display:block;margin-bottom:12px;font-size:14px;color:var(--mut)}dialog input{display:block;width:100%;min-height:48px;margin-top:4px;font-size:18px;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}.err{color:var(--bad)!important;min-height:20px}
 #toast{position:fixed;left:16px;right:16px;bottom:24px;background:#e9eef0;color:#111;border-radius:12px;padding:12px 16px;max-width:528px;margin:auto}
 </style></head><body>
 <header><h1 id="title">Charger Link</h1><button id="disc" hidden>Disconnect</button></header>
-<section id="find"><p class="mut" id="findmsg">Close WeChat first. The charger may accept only one Bluetooth connection.</p><button class="pri wide" id="scan">Search for charger</button><div id="list"></div></section>
+<section id="find"><p class="mut" id="findmsg">Close WeChat first, so both apps don't control the charger at once.</p><button class="pri wide" id="scan">Search for charger</button><div id="list"></div><button class="wide" id="others" style="margin-top:8px" hidden>Show other devices</button><div id="olist" hidden></div></section>
 <section id="live" hidden>
- <div id="state">Connecting…</div><div id="alarms"></div>
- <div class="big"><div><b id="outV">–</b><span>V</span><div class="mut" id="setV"></div></div><div><b id="outA">–</b><span>A</span><div class="mut" id="setA"></div></div></div>
+ <div id="state">Connecting…</div><div id="alarms"></div><button class="wide" id="pw" style="margin:8px 0" hidden>Enter Bluetooth password</button>
+ <div class="big"><button id="bV" aria-label="Change voltage"><b id="outV">–</b><span>V</span><div class="setl"><i id="setV"></i> <u>Change</u></div></button><button id="bA" aria-label="Change current"><b id="outA">–</b><span>A</span><div class="setl"><i id="setA"></i> <u>Change</u></div></button></div>
  <div class="bar"><i id="soc"></i></div><div class="mut" id="soct"></div>
  <dl id="vals"></dl>
- <div class="row" style="margin-top:16px"><button id="off" class="stop">Turn output off</button><button id="on">Turn output on</button></div>
+ <button id="out" class="wide stop" style="margin-top:16px">Turn output off</button>
  <div class="note" id="locked">View only. Check that these values match the charger's own screen, then turn on controls. <button class="wide" id="unlock" style="margin-top:10px;color:var(--tx)">Turn on controls</button></div>
- <h2>Presets</h2><div class="presets" id="presets"></div>
- <button class="wide" id="edit" style="margin-top:10px">Change voltage and current</button>
+ <div class="hd"><h2>Presets</h2><button id="edit">Edit</button></div><p class="mut" id="phint" style="margin:0 0 8px"></p><div class="presets" id="presets"></div>
+ <div class="note" id="diff" hidden><span id="difft"></span><div class="row" style="margin-top:10px"><button id="dsave">Save to preset</button><button id="dback">Back to preset</button></div></div>
  <h2>Settings</h2><div id="sets"></div>
  <p class="mut" id="info"></p>
 </section>

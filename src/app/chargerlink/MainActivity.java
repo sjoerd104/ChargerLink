@@ -22,6 +22,7 @@ public class MainActivity extends Activity {
   final ArrayDeque<byte[]> queue = new ArrayDeque<byte[]>();
   WebView web; BluetoothAdapter adapter; BluetoothLeScanner scanner; BluetoothGatt gatt; BluetoothGattCharacteristic tx;
   boolean busy, scanning, ready, discovering;
+  int lookups;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -74,8 +75,8 @@ public class MainActivity extends Activity {
   }
 
   void close() {
-    ui.removeCallbacks(connectTimeout); ui.removeCallbacks(writeTimeout); ui.removeCallbacks(pump);
-    queue.clear(); busy = false; ready = false; discovering = false; tx = null;
+    ui.removeCallbacks(connectTimeout); ui.removeCallbacks(writeTimeout); ui.removeCallbacks(pump); ui.removeCallbacks(lookup);
+    queue.clear(); busy = false; lookups = 0; ready = false; discovering = false; tx = null;
     BluetoothGatt g = gatt; gatt = null;
     if (g != null) try { g.disconnect(); g.close(); } catch (RuntimeException e) { }
   }
@@ -83,20 +84,43 @@ public class MainActivity extends Activity {
   final Runnable connectTimeout = new Runnable() { public void run() { if (!ready) lost("No answer from the charger. Is it on, and is WeChat closed?"); } };
   final Runnable writeTimeout = new Runnable() { public void run() { lost("The charger stopped responding."); } };
 
+  /** Asks for the list of services. A first attempt can fail or come back incomplete, so it is tried up to 4 times. */
+  final Runnable lookup = new Runnable() { public void run() {
+    if (gatt == null || ready || discovering) return;
+    lookups++; discovering = true;
+    if (!gatt.discoverServices()) { discovering = false; retryLookup("Could not read the Bluetooth services."); }
+  }};
+  void retryLookup(String why) {
+    if (lookups >= 4) { lost(why); return; }
+    emit("note", "service lookup " + lookups + " failed, retrying", "");
+    // Clears Android's cached service list. Hidden method, so a failure here is harmless.
+    try { BluetoothGatt.class.getMethod("refresh").invoke(gatt); } catch (Exception e) { }
+    ui.removeCallbacks(lookup); ui.postDelayed(lookup, 700);
+  }
+
   final BluetoothGattCallback cb = new BluetoothGattCallback() {
     void on(final BluetoothGatt g, final Runnable r) { ui.post(new Runnable() { public void run() { if (g == gatt) r.run(); } }); }
-    void discover(BluetoothGatt g) { if (!discovering) { discovering = true; if (!g.discoverServices()) lost("Could not read the Bluetooth services."); } }
     @Override public void onConnectionStateChange(final BluetoothGatt g, final int st, final int s) { on(g, new Runnable() { public void run() {
       if (s == BluetoothProfile.STATE_CONNECTED && st == BluetoothGatt.GATT_SUCCESS) {
         // The settings message is about 240 bytes, so a large MTU is needed.
-        if (!g.requestMtu(265)) discover(g);
+        // Some phones never report the MTU result, so the lookup also starts by itself.
+        ui.removeCallbacks(lookup); ui.postDelayed(lookup, g.requestMtu(265) ? 2000 : 300);
       } else if (s == BluetoothProfile.STATE_DISCONNECTED || st != BluetoothGatt.GATT_SUCCESS) lost("Connection lost (code " + st + ").");
     }}); }
-    @Override public void onMtuChanged(final BluetoothGatt g, final int mtu, int st) { on(g, new Runnable() { public void run() { emit("mtu", "" + mtu, ""); discover(g); }}); }
-    @Override public void onServicesDiscovered(final BluetoothGatt g, int st) { on(g, new Runnable() { public void run() {
-      BluetoothGattService s = g.getService(SERVICE);
+    @Override public void onMtuChanged(final BluetoothGatt g, final int mtu, final int st) { on(g, new Runnable() { public void run() { 
+      emit("mtu", "" + mtu, "status " + st); if (lookups == 0) { ui.removeCallbacks(lookup); ui.postDelayed(lookup, 200); } }}); }
+    @Override public void onServicesDiscovered(final BluetoothGatt g, final int st) { on(g, new Runnable() { public void run() {
+      if (!discovering) return; discovering = false;
+      BluetoothGattService s = st == BluetoothGatt.GATT_SUCCESS ? g.getService(SERVICE) : null;
       BluetoothGattCharacteristic rx = s == null ? null : s.getCharacteristic(NOTIFY); tx = s == null ? null : s.getCharacteristic(WRITE);
-      if (rx == null || tx == null) { lost("This device is not a CAN-Control charger."); return; }
+      if (rx == null || tx == null) {
+        StringBuilder l = new StringBuilder(); boolean other = false;
+        for (BluetoothGattService x : g.getServices()) { String id = x.getUuid().toString().substring(4, 8); l.append(id).append(' '); if (!id.equals("1800") && !id.equals("1801")) other = true; }
+        emit("note", "services: " + l + "(status " + st + ")", "");
+        // Only call it the wrong device when the lookup itself worked and returned other services.
+        retryLookup(st == BluetoothGatt.GATT_SUCCESS && other ? "This device is not a CAN-Control charger." : "Could not read the charger's Bluetooth services. Try again.");
+        return;
+      }
       int p = tx.getProperties();
       tx.setWriteType((p & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
       g.setCharacteristicNotification(rx, true);
@@ -139,7 +163,7 @@ public class MainActivity extends Activity {
       try { gatt = adapter.getRemoteDevice(addr).connectGatt(MainActivity.this, false, cb, BluetoothDevice.TRANSPORT_LE); }
       catch (RuntimeException e) { emit("state", "disconnected", "Could not connect."); return; }
       if (gatt == null) { emit("state", "disconnected", "Could not connect."); return; }
-      ui.postDelayed(connectTimeout, 15000);
+      ui.postDelayed(connectTimeout, 20000);
     }}); }
     @JavascriptInterface public void disconnect() { ui.post(new Runnable() { public void run() { close(); emit("state", "disconnected", ""); }}); }
     @JavascriptInterface public void send(final String hex) { ui.post(new Runnable() { public void run() {

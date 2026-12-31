@@ -9,8 +9,9 @@
   var r2 = function (n) { return Math.round(n * 100) / 100; };
 
   var STATE = {0:'Waiting for battery',1:'Charging',2:'Charging, second stage',3:'Charging complete',4:'Charger off',5:'Precharging',40:'Timer waiting',43:'Complete, charger off',44:'Output over-temperature',45:'Input over-temperature',50:'Stopped',51:'Charging error',54:'Waiting for set voltage',55:'Ready',56:'Charging',57:'Charging complete',58:'Over-temperature shutdown',59:'Insulation test',60:'Voltage simulation error'};
-  // Alarm bits for the ICR (Increase) module: [byte, mask, text, isFault]
-  var ICR = [[0,128,'Output under-voltage',0],[0,64,'Output over-voltage',1],[0,32,'Input under-voltage',1],[0,16,'Input over-voltage',1],[0,8,'Fan fault',1],[0,4,'Constant current',0],[0,2,'Module fault',1],[0,1,'Module off',0],[1,4,'Set to off',0],[1,2,'Over-temperature',1],[1,1,'Over-current',1]];
+  // Fault bits for the ICR (Increase) module: [byte, mask, text]. Byte order confirmed on a real charger: byte 1 holds
+  // module off (1) and constant current (4), byte 0 holds set to off (4). Those three are status, not faults.
+  var ICR = [[1,64,'Output over-voltage'],[1,32,'Input under-voltage'],[1,16,'Input over-voltage'],[1,8,'Fan fault'],[1,2,'Module fault'],[0,2,'Over-temperature'],[0,1,'Over-current']];
 
   function telemetry(d, off) {
     var dv = new DataView(d.buffer, d.byteOffset, d.byteLength), p = off;
@@ -42,6 +43,10 @@
       return { type: 'hello', kind: t, id: h.substr(2, 12), can: d[7], fw: ((d[8] << 8) | d[9]) / 100 };
     }
     if (t === 'A0') return { type: 'login', ok: d[1] === 1 };
+    if (t === 'FA' && d.length >= 25) { // short, fast update
+      var q = new DataView(d.buffer, d.byteOffset, d.byteLength), g = function (o) { var x = q.getFloat32(o, true); return isFinite(x) ? x : 0; };
+      return { type: 'tele', data: { outV: g(1), outA: g(5), outW: g(9), inV: g(13), inA: g(17), inW: g(21) } };
+    }
     if (t === 'FB' && d.length >= 95) return { type: 'tele', data: telemetry(d, 31) };
     if (t === 'FD' && d.length >= 104) return { type: 'tele', data: telemetry(d, 40) };
     if (t === 'FF' && d.length >= 163) return { type: 'settings', full: true, data: settings(d, 51) };
@@ -84,7 +89,7 @@
     if (a < s.minA || a > s.maxA) return 'The charger accepts ' + s.minA + ' to ' + s.maxA + ' A.';
     return '';
   }
-  function alarms(b) { return ICR.filter(function (x) { return b && (b[x[0]] & x[1]); }).map(function (x) { return { text: x[2], fault: !!x[3] }; }); }
+  function alarms(b) { return ICR.filter(function (r) { return b && (b[r[0]] & r[1]); }).map(function (r) { return r[2]; }); }
 
   root.Proto = { parse: parse, cmd: cmd, checkVA: checkVA, alarms: alarms, STATE: STATE, v32: v32, bytes: bytes };
   if (typeof module !== 'undefined') module.exports = root.Proto;
