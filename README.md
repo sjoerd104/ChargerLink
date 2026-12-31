@@ -7,11 +7,10 @@
 
 ![Charger Link](docs/images/banner.jpg)
 
-Control "CAN-Control" battery chargers over Bluetooth, without WeChat.
+An Android app for the adjustable Bluetooth lithium battery chargers from AliExpress that normally only work
+with the "CAN-Control" WeChat mini program, like the **Increase TR72-3500** (20-100 V, 1-40 A, 3500 W).
 
-These are the adjustable chargers from AliExpress with a colour screen, built from power modules such as
-the Increase TR72-3500 (20-100 V, 1-40 A, 3500 W). Normally their Bluetooth settings only work through a
-WeChat mini program. Charger Link is a small standalone Android app instead.
+The sellers say there is no standalone app for them. Now there is: no WeChat, no account, just Bluetooth.
 
 ## Features
 - **Live readings**: voltage, current, power, energy, charge, time, temperature and faults
@@ -36,13 +35,24 @@ own screen, use a battery with a working BMS, and don't leave it charging unatte
 starts at 88.2 V (a full 21s Li-ion pack): set it to match your own battery. This app comes without any
 warranty.
 
-## Tested with
-| Charger | Module | Firmware |
-|---|---|---|
-| Increase TR72-3500 | ICR | 5.50 |
+## Is this my charger?
+It probably is if:
+- the settings go through a WeChat mini program called **CAN-Control**
+- its Bluetooth name starts with `CAN_`, for example `CAN_100V40A`
+- it is a flat metal box (about 305 x 125 x 40 mm) with two fans and a small colour screen on the front
 
-Other modules that work with the same WeChat mini program may work too, but are untested. Does yours work,
-or not? Please open an [issue](../../issues/new).
+They are sold under long names such as "20V - 100V 1A - 40A Lithium ion Lifepo4 Battery Charger Bluetooth
+Current Voltage Adjustable 48V 60V 67.2V 72V 84V 3500W" or "INCREASE TR72-3500 Lithium Battery Charger
+Adjustable Current Voltage 20-100V 40A with Bluetooth"
+([example on AliExpress](https://www.aliexpress.com/item/1005010032400680.html), another seller than mine).
+
+| Charger | Module | Firmware | Works |
+|---|---|---|---|
+| Increase TR72-3500, 20-100 V, 1-40 A, 3500 W | ICR | 5.50 | Yes |
+| Other versions, such as 40-120 V 30 A | | | Not tested |
+
+Sellers can use other electronics under the same name, so check the first two points before you buy one for
+this app. Does yours work, or not? Please open an [issue](../../issues/new).
 
 ## Requirements
 - Android 12 or newer, no root needed
