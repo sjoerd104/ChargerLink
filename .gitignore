@@ -1,0 +1,10 @@
+# Build output
+out/
+
+# Signing (never commit keys)
+*.jks
+*.keystore
+
+# OS
+.DS_Store
+Thumbs.db

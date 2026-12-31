@@ -1,0 +1,158 @@
+package app.chargerlink;
+
+import android.app.Activity;
+import android.bluetooth.*;
+import android.bluetooth.le.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.os.*;
+import android.view.WindowManager;
+import android.webkit.*;
+import java.util.*;
+import org.json.JSONObject;
+
+/** WebView screen plus a small Bluetooth LE bridge. Has no internet permission. */
+public class MainActivity extends Activity {
+  static final String[] PERMS = {"android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"};
+  static UUID u(String s) { return UUID.fromString("0000" + s + "-0000-1000-8000-00805f9b34fb"); }
+  static final UUID SERVICE = u("fff0"), NOTIFY = u("fff1"), WRITE = u("fff2"), CCCD = u("2902");
+
+  final Handler ui = new Handler(Looper.getMainLooper());
+  final ArrayDeque<byte[]> queue = new ArrayDeque<byte[]>();
+  WebView web; BluetoothAdapter adapter; BluetoothLeScanner scanner; BluetoothGatt gatt; BluetoothGattCharacteristic tx;
+  boolean busy, scanning, ready, discovering;
+
+  @Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    getWindow().setStatusBarColor(Color.rgb(16, 20, 24)); getWindow().setNavigationBarColor(Color.rgb(16, 20, 24));
+    BluetoothManager m = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+    adapter = m == null ? null : m.getAdapter();
+    web = new WebView(this); web.setBackgroundColor(Color.rgb(16, 20, 24));
+    web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
+    web.getSettings().setTextZoom(100);
+    web.setWebViewClient(new WebViewClient() {
+      @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return true; }
+    });
+    web.addJavascriptInterface(new Bridge(), "Native");
+    setContentView(web);
+    web.loadUrl("file:///android_asset/index.html");
+  }
+  @Override public void onBackPressed() {
+    web.evaluateJavascript("window.onBack?window.onBack():false", new ValueCallback<String>() {
+      @Override public void onReceiveValue(String r) { if (!"true".equals(r)) moveTaskToBack(true); }
+    });
+  }
+  @Override protected void onStop() { super.onStop(); stopScan(); }
+  @Override protected void onDestroy() { stopScan(); close(); web.destroy(); web = null; super.onDestroy(); }
+  @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) { emit("perm", allowed() ? "ok" : "denied", ""); }
+
+  boolean allowed() { for (String p : PERMS) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false; return true; }
+  void emit(final String type, final String a, final String b) {
+    ui.post(new Runnable() { public void run() {
+      if (web != null) web.evaluateJavascript("window.onNative&&onNative(" + JSONObject.quote(type) + "," + JSONObject.quote(a) + "," + JSONObject.quote(b) + ")", null);
+    }});
+  }
+  boolean usable() {
+    if (!allowed()) { requestPermissions(PERMS, 1); return false; }
+    if (adapter == null || !adapter.isEnabled()) { emit("error", "Bluetooth is off. Turn it on and try again.", ""); return false; }
+    return true;
+  }
+
+  final ScanCallback scanCb = new ScanCallback() {
+    @Override public void onScanResult(int t, ScanResult r) {
+      ScanRecord rec = r.getScanRecord(); String n = rec == null ? null : rec.getDeviceName();
+      if (n == null) try { n = r.getDevice().getName(); } catch (SecurityException e) { }
+      if (n != null && n.length() > 0) emit("found", r.getDevice().getAddress() + "|" + r.getRssi(), n);
+    }
+    @Override public void onScanFailed(int c) { scanning = false; emit("error", "Scan failed (code " + c + "). Wait a few seconds and try again.", ""); emit("scan", "off", ""); }
+  };
+  final Runnable scanEnd = new Runnable() { public void run() { stopScan(); } };
+  void stopScan() {
+    ui.removeCallbacks(scanEnd);
+    if (scanning) { scanning = false; try { scanner.stopScan(scanCb); } catch (RuntimeException e) { } emit("scan", "off", ""); }
+  }
+
+  void close() {
+    ui.removeCallbacks(connectTimeout); ui.removeCallbacks(writeTimeout); ui.removeCallbacks(pump);
+    queue.clear(); busy = false; ready = false; discovering = false; tx = null;
+    BluetoothGatt g = gatt; gatt = null;
+    if (g != null) try { g.disconnect(); g.close(); } catch (RuntimeException e) { }
+  }
+  void lost(String why) { if (gatt == null) return; close(); emit("state", "disconnected", why); }
+  final Runnable connectTimeout = new Runnable() { public void run() { if (!ready) lost("No answer from the charger. Is it on, and is WeChat closed?"); } };
+  final Runnable writeTimeout = new Runnable() { public void run() { lost("The charger stopped responding."); } };
+
+  final BluetoothGattCallback cb = new BluetoothGattCallback() {
+    void on(final BluetoothGatt g, final Runnable r) { ui.post(new Runnable() { public void run() { if (g == gatt) r.run(); } }); }
+    void discover(BluetoothGatt g) { if (!discovering) { discovering = true; if (!g.discoverServices()) lost("Could not read the Bluetooth services."); } }
+    @Override public void onConnectionStateChange(final BluetoothGatt g, final int st, final int s) { on(g, new Runnable() { public void run() {
+      if (s == BluetoothProfile.STATE_CONNECTED && st == BluetoothGatt.GATT_SUCCESS) {
+        // The settings message is about 240 bytes, so a large MTU is needed.
+        if (!g.requestMtu(265)) discover(g);
+      } else if (s == BluetoothProfile.STATE_DISCONNECTED || st != BluetoothGatt.GATT_SUCCESS) lost("Connection lost (code " + st + ").");
+    }}); }
+    @Override public void onMtuChanged(final BluetoothGatt g, final int mtu, int st) { on(g, new Runnable() { public void run() { emit("mtu", "" + mtu, ""); discover(g); }}); }
+    @Override public void onServicesDiscovered(final BluetoothGatt g, int st) { on(g, new Runnable() { public void run() {
+      BluetoothGattService s = g.getService(SERVICE);
+      BluetoothGattCharacteristic rx = s == null ? null : s.getCharacteristic(NOTIFY); tx = s == null ? null : s.getCharacteristic(WRITE);
+      if (rx == null || tx == null) { lost("This device is not a CAN-Control charger."); return; }
+      int p = tx.getProperties();
+      tx.setWriteType((p & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+      g.setCharacteristicNotification(rx, true);
+      BluetoothGattDescriptor d = rx.getDescriptor(CCCD);
+      if (d == null) { up(); return; }
+      d.setValue((rx.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE : BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
+      if (!g.writeDescriptor(d)) lost("Could not turn on live data.");
+    }}); }
+    @Override public void onDescriptorWrite(final BluetoothGatt g, BluetoothGattDescriptor d, final int st) { on(g, new Runnable() { public void run() { if (st == BluetoothGatt.GATT_SUCCESS) up(); else lost("Could not turn on live data (code " + st + ")."); }}); }
+    @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
+      byte[] v = c.getValue(); if (g != gatt || v == null) return;
+      StringBuilder s = new StringBuilder(v.length * 2); for (byte x : v) s.append(String.format("%02X", x & 255));
+      emit("rx", s.toString(), "");
+    }
+    @Override public void onCharacteristicWrite(final BluetoothGatt g, BluetoothGattCharacteristic c, final int st) { on(g, new Runnable() { public void run() {
+      ui.removeCallbacks(writeTimeout); busy = false;
+      if (st != BluetoothGatt.GATT_SUCCESS) { queue.clear(); emit("error", "The charger refused a message (code " + st + ").", ""); }
+      ui.removeCallbacks(pump); ui.postDelayed(pump, 100);
+    }}); }
+  };
+  void up() { ready = true; ui.removeCallbacks(connectTimeout); emit("state", "connected", ""); }
+  final Runnable pump = new Runnable() { public void run() {
+    if (busy || !ready || gatt == null || tx == null || queue.isEmpty()) return;
+    tx.setValue(queue.poll()); busy = gatt.writeCharacteristic(tx);
+    if (busy) ui.postDelayed(writeTimeout, 4000);
+    else { queue.clear(); emit("error", "Message was not sent. Try again.", ""); }
+  }};
+
+  final class Bridge {
+    @JavascriptInterface public void scan() { ui.post(new Runnable() { public void run() {
+      if (scanning || !usable()) return;
+      scanner = adapter.getBluetoothLeScanner(); if (scanner == null) return;
+      scanning = true; emit("scan", "on", "");
+      scanner.startScan(null, new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb);
+      ui.postDelayed(scanEnd, 15000);
+    }}); }
+    @JavascriptInterface public void connect(final String addr) { ui.post(new Runnable() { public void run() {
+      if (!usable()) { emit("state", "disconnected", ""); return; }
+      stopScan(); close();
+      try { gatt = adapter.getRemoteDevice(addr).connectGatt(MainActivity.this, false, cb, BluetoothDevice.TRANSPORT_LE); }
+      catch (RuntimeException e) { emit("state", "disconnected", "Could not connect."); return; }
+      if (gatt == null) { emit("state", "disconnected", "Could not connect."); return; }
+      ui.postDelayed(connectTimeout, 15000);
+    }}); }
+    @JavascriptInterface public void disconnect() { ui.post(new Runnable() { public void run() { close(); emit("state", "disconnected", ""); }}); }
+    @JavascriptInterface public void send(final String hex) { ui.post(new Runnable() { public void run() {
+      if (!ready || hex == null || hex.length() < 2 || hex.length() % 2 != 0) return;
+      byte[] v = new byte[hex.length() / 2]; for (int i = 0; i < v.length; i++) v[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+      queue.add(v); ui.removeCallbacks(pump); ui.postDelayed(pump, 100);
+    }}); }
+    @JavascriptInterface public void share(final String text) { ui.post(new Runnable() { public void run() {
+      Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, text);
+      startActivity(Intent.createChooser(i, "Share log"));
+    }}); }
+    @JavascriptInterface public void keepOn(final boolean on) { ui.post(new Runnable() { public void run() {
+      if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }}); }
+  }
+}
