@@ -5,7 +5,7 @@
 [![Android 12+](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)](#requirements)
 [![License: GPL-3.0](https://img.shields.io/github/license/sjoerd104/ChargerLink)](LICENSE)
 
-![Charger Link](docs/images/gallery.jpg)
+![Charger Link](docs/images/banner.jpg)
 
 Control "CAN-Control" battery chargers over Bluetooth, without WeChat.
 
@@ -24,6 +24,8 @@ WeChat mini program. Charger Link is a small standalone Android app instead.
 - Light / dark / AMOLED, Material You or accent colours
 
 No account, no ads, no trackers. The app has no internet permission.
+
+![Screens: search, charge, change voltage, presets, light theme, settings, appearance](docs/images/gallery.png)
 
 Left out on purpose, because a mistake there can do damage: calibration, the power module protocol and
 firmware updates. Use the original app for those.
@@ -47,8 +49,12 @@ or not? Please open an [issue](../../issues/new).
 - Only the "Nearby devices" permission
 
 ## Download
-Get the latest APK from [Releases](../../releases). You can install any version over any other, so going
-back to an older one works too.
+Get the latest APK from [Releases](../../releases), or add it to
+[Obtainium](https://github.com/ImranR98/Obtainium) in one tap to get updates:
+
+[![Add to Obtainium](https://img.shields.io/badge/Obtainium-Add%20Charger%20Link-6750A4)](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2Fsjoerd104%2FChargerLink)
+
+You can install any version over any other, so going back to an older one works too.
 
 Release APKs are signed with this certificate (SHA-256), so you can check that an APK is the real one:
 ```
@@ -83,3 +89,6 @@ installed over a release.
 ## Not affiliated
 This is an unofficial app, made to work with a charger I own. It isn't connected to the makers of
 CAN-Control, the chargers or WeChat, and shares no code with their app.
+
+## License
+GPL-3.0-or-later. See [LICENSE](LICENSE).
