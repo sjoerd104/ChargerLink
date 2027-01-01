@@ -15,7 +15,7 @@
 
   function telemetry(d, off) {
     var dv = new DataView(d.buffer, d.byteOffset, d.byteLength), p = off;
-    var f = function () { var x = dv.getFloat32(p, true); p += 4; return isFinite(x) ? x : 0; };
+    var f = function () { var x = dv.getFloat32(p, true); p += 4; return isFinite(x) ? x : null; }; // null: not a valid reading, which is not the same as 0
     var t = { state: d[1], online: d[3], timer: d[10] | (d[11] << 8) };
     ['outV','outA','outW','outT','inV','inA','inW','inT','ah','wh','ahTotal','whTotal','time','timeTotal','offIn','soc'].forEach(function (k) { t[k] = f(); });
     t.alarmBytes = [d[23], d[24]];
@@ -44,7 +44,7 @@
     }
     if (t === 'A0') return { type: 'login', ok: d[1] === 1 };
     if (t === 'FA' && d.length >= 25) { // short, fast update
-      var q = new DataView(d.buffer, d.byteOffset, d.byteLength), g = function (o) { var x = q.getFloat32(o, true); return isFinite(x) ? x : 0; };
+      var q = new DataView(d.buffer, d.byteOffset, d.byteLength), g = function (o) { var x = q.getFloat32(o, true); return isFinite(x) ? x : null; };
       return { type: 'tele', data: { outV: g(1), outA: g(5), outW: g(9), inV: g(13), inA: g(17), inW: g(21) } };
     }
     if (t === 'FB' && d.length >= 95) return { type: 'tele', data: telemetry(d, 31) };
@@ -80,17 +80,22 @@
     offA: function (a) { return ['F8F0' + v32(a), 'FF16']; }
   };
 
+  // The limits the charger reports must make sense before they are used to check anything.
+  function limitsOk(s) { return [s.minV, s.maxV, s.minA, s.maxA].every(function (x) { return typeof x === 'number' && isFinite(x) && x >= 0; }) && s.minV < s.maxV && s.minA < s.maxA; }
+  // Exact comparison in hundredths, the unit in which values are sent.
+  function eq(a, b) { return a != null && b != null && isFinite(a) && isFinite(b) && Math.round(a * 100) === Math.round(b * 100); }
   // Every voltage/current change passes through here. Returns an error text or ''.
   function checkVA(v, a, s, cap) {
     if (!isFinite(v) || !isFinite(a)) return 'Enter a number for both values.';
-    if (!s || s.maxV == null || s.maxA == null) return 'The charger limits are not loaded yet. Try again in a moment.';
+    if (!s || !limitsOk(s)) return 'The charger limits are not loaded yet. Try again in a moment.';
+    if (!(cap > 0)) return 'Set your own voltage limit under Settings first.';
     if (v > cap + 1e-6) return 'Above your own limit of ' + cap + ' V. You can change it under Settings.';
-    if (v < s.minV || v > s.maxV) return 'The charger accepts ' + s.minV + ' to ' + s.maxV + ' V.';
-    if (a < s.minA || a > s.maxA) return 'The charger accepts ' + s.minA + ' to ' + s.maxA + ' A.';
+    if (!(v >= s.minV && v <= s.maxV)) return 'The charger accepts ' + s.minV + ' to ' + s.maxV + ' V.';
+    if (!(a >= s.minA && a <= s.maxA)) return 'The charger accepts ' + s.minA + ' to ' + s.maxA + ' A.';
     return '';
   }
   function alarms(b) { return ICR.filter(function (r) { return b && (b[r[0]] & r[1]); }).map(function (r) { return r[2]; }); }
 
-  root.Proto = { parse: parse, cmd: cmd, checkVA: checkVA, alarms: alarms, STATE: STATE, v32: v32, bytes: bytes };
+  root.Proto = { parse: parse, cmd: cmd, checkVA: checkVA, limitsOk: limitsOk, eq: eq, alarms: alarms, STATE: STATE, v32: v32, bytes: bytes };
   if (typeof module !== 'undefined') module.exports = root.Proto;
 })(typeof window !== 'undefined' ? window : globalThis);

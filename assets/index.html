@@ -63,6 +63,6 @@
 </main>
 <div id="fade"></div>
 <nav id="bar" class="off"><button class="on"><svg><use href="#i-bolt"/></svg><span><em>Charge</em></span></button><button><svg><use href="#i-mark"/></svg><span><em>Presets</em></span></button><button><svg><use href="#i-tune"/></svg><span><em>Settings</em></span></button></nav>
-<dialog id="dlg"><form method="dialog"><h3 id="dt"></h3><p id="dp"></p><div id="df"></div><p class="err" id="de"></p><div class="acts"><button type="button" class="btn text" id="dc">Cancel</button><button class="btn pri" id="dok">OK</button></div></form></dialog>
+<dialog id="dlg" aria-labelledby="dt" aria-describedby="dp de"><form method="dialog"><h3 id="dt"></h3><p id="dp"></p><div id="df"></div><p class="err" id="de" role="alert"></p><div class="acts"><button type="button" class="btn text" id="dc">Cancel</button><button class="btn pri" id="dok">OK</button></div></form></dialog>
 <div id="toast" role="status"></div>
 <script src="protocol.js"></script><script src="theme.js"></script><script src="app.js"></script></body></html>

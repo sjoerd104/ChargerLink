@@ -26,7 +26,9 @@ public class MainActivity extends Activity {
   final ArrayDeque<byte[]> queue = new ArrayDeque<byte[]>();
   WebView web; BluetoothAdapter adapter; BluetoothLeScanner scanner; BluetoothGatt gatt; BluetoothGattCharacteristic tx;
   boolean busy, scanning, ready, discovering;
-  int lookups;
+  int lookups, offTries;
+  byte[] sending;
+  static final byte[] OFF = {(byte) 0xA6, 0};
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -35,7 +37,7 @@ public class MainActivity extends Activity {
     BluetoothManager m = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
     adapter = m == null ? null : m.getAdapter();
     web = new WebView(this); web.setVerticalScrollBarEnabled(false); paint(bg, sp.getBoolean("light", false));
-    web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
+    web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true); web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(false);
     web.getSettings().setTextZoom(100);
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return true; }
@@ -73,7 +75,7 @@ public class MainActivity extends Activity {
     });
   }
   @Override protected void onStop() { super.onStop(); stopScan(); }
-  @Override protected void onDestroy() { stopScan(); close(); web.destroy(); web = null; super.onDestroy(); }
+  @Override protected void onDestroy() { stopScan(); close(); ui.removeCallbacksAndMessages(null); setContentView(new View(this)); web.destroy(); web = null; super.onDestroy(); }
   @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) { emit("perm", allowed() ? "ok" : "denied", ""); }
 
   boolean allowed() { for (String p : PERMS) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false; return true; }
@@ -104,9 +106,9 @@ public class MainActivity extends Activity {
 
   void close() {
     ui.removeCallbacks(connectTimeout); ui.removeCallbacks(writeTimeout); ui.removeCallbacks(pump); ui.removeCallbacks(lookup);
-    queue.clear(); busy = false; lookups = 0; ready = false; discovering = false; tx = null;
+    queue.clear(); sending = null; offTries = 0; busy = false; lookups = 0; ready = false; discovering = false; tx = null;
     BluetoothGatt g = gatt; gatt = null;
-    if (g != null) try { g.disconnect(); g.close(); } catch (RuntimeException e) { }
+    if (g != null) { try { g.disconnect(); } catch (RuntimeException e) { } try { g.close(); } catch (RuntimeException e) { } }
   }
   void lost(String why) { if (gatt == null) return; close(); emit("state", "disconnected", why); }
   final Runnable connectTimeout = new Runnable() { public void run() { if (!ready) lost("No answer from the charger. Is it on, and is WeChat closed?"); } };
@@ -116,7 +118,8 @@ public class MainActivity extends Activity {
   final Runnable lookup = new Runnable() { public void run() {
     if (gatt == null || ready || discovering) return;
     lookups++; discovering = true;
-    if (!gatt.discoverServices()) { discovering = false; retryLookup("Could not read the Bluetooth services."); }
+    boolean ok; try { ok = gatt.discoverServices(); } catch (RuntimeException e) { ok = false; }
+    if (!ok) { discovering = false; retryLookup("Could not read the Bluetooth services."); }
   }};
   void retryLookup(String why) {
     if (lookups >= 4) { lost(why); return; }
@@ -127,7 +130,7 @@ public class MainActivity extends Activity {
   }
 
   final BluetoothGattCallback cb = new BluetoothGattCallback() {
-    void on(final BluetoothGatt g, final Runnable r) { ui.post(new Runnable() { public void run() { if (g == gatt) r.run(); } }); }
+    void on(final BluetoothGatt g, final Runnable r) { ui.post(new Runnable() { public void run() { if (g != gatt) return; try { r.run(); } catch (RuntimeException e) { lost("Bluetooth stopped working."); } } }); }
     @Override public void onConnectionStateChange(final BluetoothGatt g, final int st, final int s) { on(g, new Runnable() { public void run() {
       if (s == BluetoothProfile.STATE_CONNECTED && st == BluetoothGatt.GATT_SUCCESS) {
         // The settings message is about 240 bytes, so a large MTU is needed.
@@ -151,31 +154,39 @@ public class MainActivity extends Activity {
       }
       int p = tx.getProperties();
       tx.setWriteType((p & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
-      g.setCharacteristicNotification(rx, true);
+      if (!g.setCharacteristicNotification(rx, true)) { lost("Could not turn on live data."); return; }
       BluetoothGattDescriptor d = rx.getDescriptor(CCCD);
       if (d == null) { up(); return; }
       d.setValue((rx.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE : BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
       if (!g.writeDescriptor(d)) lost("Could not turn on live data.");
     }}); }
     @Override public void onDescriptorWrite(final BluetoothGatt g, BluetoothGattDescriptor d, final int st) { on(g, new Runnable() { public void run() { if (st == BluetoothGatt.GATT_SUCCESS) up(); else lost("Could not turn on live data (code " + st + ")."); }}); }
-    @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
-      byte[] v = c.getValue(); if (g != gatt || v == null) return;
+    @Override public void onCharacteristicChanged(final BluetoothGatt g, BluetoothGattCharacteristic c) {
+      byte[] v = c.getValue(); if (v == null) return;
       StringBuilder s = new StringBuilder(v.length * 2); for (byte x : v) s.append(String.format("%02X", x & 255));
-      emit("rx", s.toString(), "");
+      final String hex = s.toString(); on(g, new Runnable() { public void run() { emit("rx", hex, ""); }});
     }
     @Override public void onCharacteristicWrite(final BluetoothGatt g, BluetoothGattCharacteristic c, final int st) { on(g, new Runnable() { public void run() {
       ui.removeCallbacks(writeTimeout); busy = false;
-      if (st != BluetoothGatt.GATT_SUCCESS) { queue.clear(); emit("error", "The charger refused a message (code " + st + ").", ""); }
+      if (st != BluetoothGatt.GATT_SUCCESS) failed("The charger refused a message (code " + st + ")."); else if (isOff(sending)) offTries = 0;
       ui.removeCallbacks(pump); ui.postDelayed(pump, 100);
     }}); }
   };
   void up() { ready = true; ui.removeCallbacks(connectTimeout); emit("state", "connected", ""); }
   final Runnable pump = new Runnable() { public void run() {
     if (busy || !ready || gatt == null || tx == null || queue.isEmpty()) return;
-    tx.setValue(queue.poll()); busy = gatt.writeCharacteristic(tx);
+    sending = queue.poll();
+    try { tx.setValue(sending); busy = gatt.writeCharacteristic(tx); } catch (RuntimeException e) { busy = false; }
     if (busy) ui.postDelayed(writeTimeout, 4000);
-    else { queue.clear(); emit("error", "Message was not sent. Try again.", ""); }
+    else { failed("The message was not sent."); ui.removeCallbacks(pump); ui.postDelayed(pump, 200); }
   }};
+  static boolean isOff(byte[] v) { return Arrays.equals(v, OFF); }
+  /** Drops everything that still waits, except output off: that one is tried again. */
+  void failed(String why) {
+    boolean off = isOff(sending); for (byte[] v : queue) off |= isOff(v);
+    queue.clear(); if (off && ++offTries <= 5) queueOff(); emit("sendfail", why, "");
+  }
+  void queueOff() { queue.add(OFF); queue.add(new byte[]{(byte) 0xFF, 0x10}); queue.add(new byte[]{(byte) 0xFF}); }
 
   final class Bridge {
     @JavascriptInterface public String sys() { return palette(); }
@@ -186,7 +197,7 @@ public class MainActivity extends Activity {
     }}); }
     /** Opens the project page in the browser. Only this app's own page is allowed. */
     @JavascriptInterface public void open(final String url) { ui.post(new Runnable() { public void run() {
-      if (!url.startsWith("https://github.com/sjoerd104/ChargerLink")) return;
+      if (!"https://github.com/sjoerd104/ChargerLink".equals(url)) return;
       try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); } catch (RuntimeException e) { }
     }}); }
     @JavascriptInterface public void haptic(final String k) { ui.post(new Runnable() { public void run() {
@@ -196,7 +207,8 @@ public class MainActivity extends Activity {
       if (scanning || !usable()) return;
       scanner = adapter.getBluetoothLeScanner(); if (scanner == null) return;
       scanning = true; emit("scan", "on", "");
-      scanner.startScan(null, new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb);
+      try { scanner.startScan(null, new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb); }
+      catch (RuntimeException e) { scanning = false; emit("scan", "off", ""); emit("error", "Could not search. Is Bluetooth on?", ""); return; }
       ui.postDelayed(scanEnd, 15000);
     }}); }
     @JavascriptInterface public void connect(final String addr) { ui.post(new Runnable() { public void run() {
@@ -212,6 +224,10 @@ public class MainActivity extends Activity {
       if (!ready || hex == null || hex.length() < 2 || hex.length() % 2 != 0) return;
       byte[] v = new byte[hex.length() / 2]; for (int i = 0; i < v.length; i++) v[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
       queue.add(v); ui.removeCallbacks(pump); ui.postDelayed(pump, 100);
+    }}); }
+    /** Output off: replaces everything that still waits. */
+    @JavascriptInterface public void stop() { ui.post(new Runnable() { public void run() {
+      if (!ready) return; queue.clear(); offTries = 0; queueOff(); ui.removeCallbacks(pump); ui.post(pump);
     }}); }
     @JavascriptInterface public void share(final String text) { ui.post(new Runnable() { public void run() {
       Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, text);

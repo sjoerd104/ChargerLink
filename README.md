@@ -18,7 +18,7 @@ with the "CAN-Control" WeChat mini program, like the **Increase TR72-3500** (20-
 - **Presets**: four, with your own names
 - **Output** on and off
 - **Settings**: power limit, slow current drop, soft start, auto shutdown
-- **Safety**: starts as view only, and has its own voltage limit that it never goes above
+- **Safety**: starts as view only for every charger, and has its own voltage limit that it never goes above
 - Connects by itself to the last charger
 - Light / dark / AMOLED, Material You or accent colours
 
